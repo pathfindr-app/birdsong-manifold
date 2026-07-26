@@ -142,6 +142,64 @@ def smooth(x: np.ndarray, k=5) -> np.ndarray:
     return np.convolve(x, kernel, mode="same")
 
 
+def hz_to_mel(hz):
+    return 2595.0 * np.log10(1.0 + hz / 700.0)
+
+
+def mel_to_hz(mel):
+    return 700.0 * (10 ** (mel / 2595.0) - 1.0)
+
+
+def mel_filterbank(sr, n_fft, n_mels=64, fmin=180, fmax=12000):
+    fmax = min(fmax, sr / 2)
+    mel_points = np.linspace(hz_to_mel(fmin), hz_to_mel(fmax), n_mels + 2)
+    hz_points = mel_to_hz(mel_points)
+    bins = np.floor((n_fft + 1) * hz_points / sr).astype(int)
+    fb = np.zeros((n_mels, n_fft // 2 + 1), dtype=np.float32)
+    for m in range(1, n_mels + 1):
+        left, center, right = bins[m - 1], bins[m], bins[m + 1]
+        if center > left:
+            fb[m - 1, left:center] = (np.arange(left, center) - left) / (center - left)
+        if right > center:
+            fb[m - 1, center:right] = (right - np.arange(center, right)) / (right - center)
+    return fb
+
+
+def dct_type_ii_matrix(n_coeffs, n_filters):
+    n = np.arange(n_filters)
+    k = np.arange(n_coeffs)[:, None]
+    return np.cos(np.pi / n_filters * (n + 0.5) * k).astype(np.float32)
+
+
+def mfcc_pca_manifold(power, freqs, sr, n_fft, times, rms_norm, peak_freq, flatness):
+    fb = mel_filterbank(sr, n_fft, n_mels=64, fmin=180, fmax=12000)
+    mel_power = fb @ power
+    log_mel = np.log(mel_power + 1e-10)
+    dct = dct_type_ii_matrix(40, log_mel.shape[0])
+    mfcc = dct @ log_mel
+    features = mfcc.T
+    features = (features - features.mean(axis=0, keepdims=True)) / (features.std(axis=0, keepdims=True) + 1e-8)
+    # Principal dimensions from actual MFCC coefficient trajectories.
+    _, _, vt = np.linalg.svd(features, full_matrices=False)
+    coords = features @ vt[:3].T
+    coords = coords / (np.percentile(np.abs(coords), 96, axis=0, keepdims=True) + 1e-8)
+    coords = np.clip(coords, -1.6, 1.6)
+    points = []
+    sample_idx = np.linspace(0, len(times) - 1, min(260, len(times))).astype(int)
+    for j in sample_idx:
+        points.append({
+            "t": round(float(times[j]), 3),
+            "x": round(float(coords[j, 0] * 1.7), 4),
+            "y": round(float(coords[j, 1] * 1.35), 4),
+            "z": round(float(coords[j, 2] * 1.55), 4),
+            "energy": round(float(rms_norm[j]), 4),
+            "flatness": round(float(flatness[j]), 4),
+            "frequency": int(peak_freq[j]),
+        })
+    explained = (np.var(coords, axis=0) / (np.var(coords, axis=0).sum() + 1e-9)).tolist()
+    return points, mfcc[:, sample_idx], [round(float(x), 4) for x in explained]
+
+
 def detect_syllables(times, rms, peak_freq, flatness, centroid):
     r = smooth(rms, 7)
     if r.max() <= 0:
@@ -221,23 +279,8 @@ def analyze(meta: dict) -> dict:
             return [int(x) for x in vals]
         return [round(float(x), 4) for x in vals]
 
-    # Real 3D points: time, centroid/peak, and flatness/energy axes.
     rms_norm = rms / (rms.max() + 1e-9)
-    cent_norm = centroid / max(centroid.max(), 1)
-    flat_norm = flatness / max(flatness.max(), 1e-9)
-    manifold = []
-    for j in idx[:: max(1, len(idx)//180)]:
-        theta = float(j / max(1, len(times)-1) * math.pi * 4.5)
-        rad = 0.55 + 0.75 * float(rms_norm[j])
-        manifold.append({
-            "t": round(float(times[j]), 3),
-            "x": round(math.cos(theta) * rad + (float(cent_norm[j]) - 0.45) * 1.2, 4),
-            "y": round((float(peak_freq[j]) / 12000) * 2.4 - 1.2, 4),
-            "z": round(math.sin(theta) * rad + (float(flat_norm[j]) - 0.35) * 1.4, 4),
-            "energy": round(float(rms_norm[j]), 4),
-            "flatness": round(float(flatness[j]), 4),
-            "frequency": int(peak_freq[j]),
-        })
+    manifold, mfcc40, pca_explained = mfcc_pca_manifold(analysis_power, freqs, sr, n_fft, times, rms_norm, peak_freq, flatness)
 
     syllables = detect_syllables(times, rms_norm, peak_freq, flatness, centroid)
     top_band = np.mean(spec_norm[-16:, :])
@@ -252,6 +295,8 @@ def analyze(meta: dict) -> dict:
         "medianFlatness": round(float(np.median(flatness)), 4),
         "brightness": round(float(top_band / (low_band + 1e-6)), 3),
         "dynamicRangeDb": 82,
+        "mfccCount": 40,
+        "pcaExplained": pca_explained,
     }
     return {
         **meta,
@@ -283,8 +328,8 @@ def main():
     birds = [analyze(s) for s in SAMPLES]
     payload = {
         "generatedBy": "scripts/generate_data.py",
-        "method": "Numpy STFT, 1024-sample Hann window, 256-sample hop, log-frequency interpolation, RMS-threshold syllable proposals, spectral centroid/bandwidth/rolloff/flatness/ZCR feature tracks.",
-        "caveat": "This prototype is credible exploratory visualization, not a formal species classifier or peer-reviewed annotation tool.",
+        "method": "Numpy STFT, 1024-sample Hann window, 256-sample hop, log-frequency interpolation, 40 MFCCs per frame, PCA to three principal acoustic dimensions, RMS-threshold syllable proposals, spectral centroid/bandwidth/rolloff/flatness/ZCR feature tracks.",
+        "caveat": "This implementation is an exploratory acoustic-visual analysis instrument, not a formal species classifier or peer-reviewed annotation authority.",
         "birds": birds,
     }
     (DATA_DIR / "birds.json").write_text(json.dumps(payload, separators=(",", ":")))

@@ -8,7 +8,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "generate:data": "python3 scripts/generate_data.py"
+    "generate:data": "python3 scripts/generate_data.py",
+    "check:data": "node scripts/check-data.mjs"
   },
   "keywords": [
     "bioacoustics",
