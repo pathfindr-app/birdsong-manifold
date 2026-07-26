@@ -28,7 +28,7 @@ For every bundled recording, `scripts/generate_data.py` performs reproducible of
 
 | Visual layer | Data meaning |
 | --- | --- |
-| Dense colored particle field | STFT spectrogram cells; opacity/color/position are driven by dB power and frequency bin |
+| Dense colored particle field | STFT spectrogram cells; opacity/color/position are driven by dB power and frequency bin; particles shimmer and deform from measured base positions |
 | Vertical contour/ridge | Amplitude-displaced log-frequency surface |
 | Thin neural lattice | Connections between adjacent high-energy spectrogram bins |
 | Pink/orange path | PCA trajectory of 40-MFCC vectors over time |

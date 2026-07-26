@@ -1,61 +1,58 @@
-# QA Report — Unified Acoustic Manifold Pass
+# QA Report — High-Resolution Animation Pass
 
 Date: 2026-07-26
 
 ## Summary
 
-Result: PASS for current public iteration.
+Result: PASS for deploy candidate after user feedback on animation and resolution.
 
-This pass replaced the earlier multi-panel prototype feel with a single unified 3D acoustic scene inspired by the provided spatiotemporal acoustic manifold references. The site now opens into one high-detail Three.js field with dense measured spectrogram particles, lattice lines, MFCC/PCA trajectory, syllable callouts, playhead beacon, live HUD, and bottom truth-layer spectrogram.
+This pass specifically addressed:
 
-## Evidence
+- amateur/low-resolution particle rendering
+- stationary numeric event boxes
+- jumpy playhead beacon / torus movement
+- lack of continuous animation as the main focus
 
-### Automated/local checks
+## Animation changes verified locally
 
-- `npm run generate:data` — regenerated four public xeno-canto recordings and analysis JSON.
-- `npm run check:data` — passed.
-  - 4 birds present.
-  - Audio files present.
-  - Spectrograms present.
-  - Feature tracks present.
-  - 40-MFCC PCA manifolds present.
-- `npm run build` — passed.
+- WebGL renderer now uses high-DPI rendering up to 3x device pixel ratio.
+- Spectrogram particles now use a custom shader with per-particle size, circular soft points, and time-driven shimmer.
+- The acoustic field now deforms continuously every animation frame from its measured base positions.
+- The MFCC/PCA beacon now interpolates smoothly along the path instead of snapping frame-to-frame.
+- The torus rings rotate continuously around the beacon.
+- Numeric syllable labels now bob/drift every frame and remain tethered to measured event anchors.
+- HUD metrics now interpolate between frames, avoiding low-rate `timeupdate` stepping.
+- The mini-spectrogram canvas now renders at high-DPI up to 3x.
 
-### Browser/UX checks
+## Commands run
 
-Local URL tested: `http://localhost:5173/?v=qa2`
+```bash
+npm run check:data
+npm run build
+```
 
-Interactions tested:
+Result:
 
-- Common Wood Pigeon default load.
-- Barn Swallow selector.
-- Western Jackdaw selector.
-- Eurasian Bullfinch selector.
-- Play acoustic field button.
-- Live source attribution links visible.
+- Data check passed: 4 birds, audio present, spectrograms, feature tracks, and MFCC/PCA manifolds present.
+- Production build passed.
 
-Console result:
+## Browser QA
 
-- No JavaScript errors.
-- Only expected Vite/React development messages locally.
+Local URL tested:
 
-### Visual QA findings
+```text
+http://localhost:5173/?v=animation-final
+```
 
-PASS:
+Visual checks:
 
-- The visualization now reads as one unified high-detail acoustic manifold, not a dashboard.
-- Dense particle surface and thin network lines are visible immediately above the fold.
-- The MFCC/PCA path is part of the same 3D field.
-- Floating event labels match the reference direction: glowing numeric boxes connected to the manifold.
-- The bottom mini-spectrogram keeps a scientific truth layer without taking over the composition.
-- Controls remain understandable and do not break the visual identity.
+- Main 3D particle field visible.
+- Network/lattice visible.
+- Moving numeric label sprites visible in the scene.
+- Overexposed white-blob issue reduced by switching the core particle field away from additive blending and lowering shader alpha/point size.
+- Playhead/time/HUD values update during playback.
 
-Minor non-blocking notes:
+Notes:
 
-- The Three.js bundle is large enough to trigger Vite's chunk-size warning. This is acceptable for this visual iteration; a later performance pass can code-split Three.js.
-- Current segmentation is RMS-threshold exploratory segmentation, not WhisperSeg/AVN. The docs state this clearly.
-- The second YouTube reference was partially blocked by an ad/premium modal, but the first reference and user-provided description were sufficient for visual direction.
-
-## Release decision
-
-Approved for GitHub Pages deploy after this pass.
+- Local Vite dev console can show development-only HMR/React messages; final deployment must be checked separately after GitHub Pages deploy.
+- The bundle still triggers a Vite chunk-size warning because Three.js is included in the main bundle. This is non-blocking for visual QA but a future performance/code-splitting pass would help.
