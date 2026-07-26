@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.DS_Store
+.env
+.env.*
+data/raw/*.mp3
+data/raw/*.wav

@@ -1,0 +1,31 @@
+{
+  "name": "birdsong-manifold",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "description": "A premium, data-grounded birdsong spectrogram and acoustic manifold visualizer built from real xeno-canto recordings.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "generate:data": "python3 scripts/generate_data.py"
+  },
+  "keywords": [
+    "bioacoustics",
+    "birdsong",
+    "spectrogram",
+    "threejs",
+    "data-visualization"
+  ],
+  "author": "Stay Automatic / Hermes Agent",
+  "license": "MIT",
+  "dependencies": {
+    "@vitejs/plugin-react": "^6.0.4",
+    "lucide-react": "^1.27.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "three": "^0.185.1",
+    "vite": "^8.1.5"
+  },
+  "devDependencies": {}
+}
